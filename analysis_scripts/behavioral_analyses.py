@@ -5,10 +5,11 @@ and plots all panels of Figure 2 and Figure S.2.
 import os
 import mne
 import numpy as np
-from analysis_scripts import utils
 import matplotlib.pyplot as plt
+from analysis_scripts import utils
+from frites.workflow import WfStats
 from scipy.signal import savgol_filter
-from scipy.stats import ttest_1samp, wilcoxon, sem, ttest_rel
+from scipy.stats import wilcoxon
 from frites.stats.stats_nonparam import confidence_interval
 
 
@@ -273,8 +274,6 @@ def plot_directional_alignment(epochs, targXY):
     """Plot cosine similarity between hand direction and target vector (Figure 2C)."""
 
     times = np.arange(T1-619, T2-620) # time labels for passing the xticks
-    # null = _compute_null(targXY)
-    # null_per_target = {2:0, 3:null, 4:null}
     y  = {2:-0.8, 3:-0.85, 4:-0.9}
     dir_al, dir_al_shuff, target_rank = compute_directional_alignment(epochs, targXY)
 
@@ -285,17 +284,13 @@ def plot_directional_alignment(epochs, targXY):
         da_tg = dir_al[target_rank==tg]
         mean_da_tg = da_tg.mean(axis=0)
         conf = confidence_interval(da_tg, cis=99, axis=0).squeeze()
-
         da_shuff_tg = dir_al_shuff[:,target_rank==tg,:]
         shuff_mean = da_shuff_tg.mean(axis=(0,1))
         shuff_std = da_shuff_tg.std(axis=(0,1))
         low,upp = shuff_mean - (shuff_std/2), shuff_mean + (shuff_std/2)
 
-        p1 = ttest_1samp(da_tg, upp, axis=0, alternative='greater')[1]
-        p2 = ttest_1samp(da_tg, low, axis=0, alternative='less')[1]
-        p1, p2 = p1*times.size, p2*times.size # bonferroni correction for multiple comparisons
-        pv = np.where((p1 < 0.05) | (p2 < 0.05), y[tg], np.nan)
-        pv = np.where((p1 < 0.05), y[tg], np.nan)
+        p,_ = WfStats().fit([da_tg], [da_shuff_tg], mcp='cluster', cluster_alpha=0.01)
+        pv = np.where((p.squeeze() < 0.01), y[tg], np.nan)
 
         ax.plot(times, mean_da_tg, color=COLORS[tg], lw=3)
         ax.scatter(times, pv, s=3, color=COLORS[tg])
@@ -306,8 +301,8 @@ def plot_directional_alignment(epochs, targXY):
     ax.spines[['right', 'top']].set_visible(False)
     ax.set_xticks([-200, 0, 200, 400, 600], [])
     ax.set_yticks([-1, 0, 1], [])
-    fname = f'{SUBJ}_directional_alignment.svg'
-    # fig.savefig(os.path.join(FIG_PATH, fname))
+    fname = f'{SUBJ}_directional_alignment_new_.svg'
+    fig.savefig(os.path.join(FIG_PATH, fname))
     return fig, ax
 
 
@@ -452,7 +447,7 @@ def plot_distributions_across_targets(epochs, effector):
 
 if __name__ == '__main__':
 
-    SUBJ  = 'enya'
+    SUBJ  = 'jazz'
     onset = 'targ' # 'targ','eye' or 'hand'
     effector = 'Hand' # 'Eye' or 'Hand'
     session_type = 'short12J' if SUBJ == 'jazz' else 'short12E'
@@ -470,8 +465,8 @@ if __name__ == '__main__':
 
     # plot_trajectories(epochs, targXY)
     # plot_initial_deviation(epochs, targXY)
-    # plot_directional_alignment(epochs, targXY)
+    plot_directional_alignment(epochs, targXY)
     # plot_kinematics(epochs, effector, average=True)
-    plot_distributions_across_targets(epochs, effector)
+    # plot_distributions_across_targets(epochs, effector)
     
-    plt.show()
+    # plt.show()
